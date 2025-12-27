@@ -1,0 +1,48 @@
+# syntax=docker/dockerfile:1
+FROM python:3.13-slim
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV UV_SYSTEM_PYTHON=1
+
+# Set work directory
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libmariadb-dev \
+    pkg-config \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install UV
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+ENV PATH="/root/.local/bin:$PATH"
+
+# Copy project files
+COPY pyproject.toml uv.lock* ./
+
+# Install dependencies
+RUN uv sync --frozen --no-dev
+
+# Copy application code
+COPY . .
+
+# Create directories
+RUN mkdir -p logs staticfiles media
+
+# Collect static files
+RUN uv run python manage.py collectstatic --noinput
+
+# Create non-root user
+RUN addgroup --system django && adduser --system --group django
+RUN chown -R django:django /app
+USER django
+
+# Expose port
+EXPOSE 8000
+
+# Run the application
+CMD ["./start-prod.sh"]
